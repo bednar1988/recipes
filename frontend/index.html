@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Przepisy</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400;0,600;1,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root {
     --bg: #faf6f0;
@@ -19,7 +19,7 @@
     --text2: #8a7d6a;
     --text3: #b4a690;
     --danger: #b5402f;
-    --font-display: 'Fraunces', serif;
+    --font-display: 'Playfair Display', serif;
     --font-body: 'Inter', sans-serif;
     --radius: 14px;
   }
@@ -258,17 +258,70 @@ function escapeHtml(s) {
   return d.innerHTML;
 }
 
+// ── Tag colors: deterministic hash of the tag name → a fixed palette,
+// so the same tag always gets the same color across cards/modal/filters. ──
+const TAG_PALETTE = [
+  { bg: '#f3ddd0', text: '#a34a24', strong: '#c1602f' }, // terracotta
+  { bg: '#e3e8d4', text: '#5b6b3f', strong: '#6b7d4f' }, // sage
+  { bg: '#dbe8ea', text: '#2f6c76', strong: '#3a8794' }, // teal
+  { bg: '#f5e6c0', text: '#8f6a12', strong: '#b88a1c' }, // mustard
+  { bg: '#ecdcea', text: '#7a4a78', strong: '#95608f' }, // plum
+  { bg: '#f6dde0', text: '#a3455a', strong: '#c15870' }, // rose
+  { bg: '#dde3ec', text: '#45577a', strong: '#56699a' }, // steel
+  { bg: '#e8ddd0', text: '#6b4f34', strong: '#8a6845' }, // brown
+  { bg: '#e0ecdc', text: '#3f7a4f', strong: '#4f9563' }, // green
+  { bg: '#f0dce4', text: '#9a3f6a', strong: '#b84f80' }, // magenta
+  { bg: '#dce8ec', text: '#33697d', strong: '#40829a' }, // slate blue
+  { bg: '#f2e0cf', text: '#9c5f1f', strong: '#bd7627' }, // amber
+  { bg: '#e6dcec', text: '#654e9a', strong: '#7c60ba' }, // violet
+  { bg: '#dcecdf', text: '#2f7d55', strong: '#3a9868' }, // emerald
+];
+
+// Assigned from the full known tag list (alphabetical, so it's stable across
+// re-renders and doesn't reshuffle when a tag's usage count changes) — see loadTags().
+// Falls back to a hash for a tag not yet in that list (e.g. mid-edit, not saved yet).
+let tagColorMap = {};
+
+function hashColor(tag) {
+  let hash = 0x811c9dc5; // FNV-1a: short strings hash poorly with a naive sum
+  for (let i = 0; i < tag.length; i++) {
+    hash ^= tag.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return TAG_PALETTE[Math.abs(hash) % TAG_PALETTE.length];
+}
+
+function tagColor(tag) {
+  return tagColorMap[tag] || hashColor(tag);
+}
+
+function miniTagsHtml(tags) {
+  return tags.map(t => {
+    const c = tagColor(t);
+    return `<span class="mini-tag" style="background:${c.bg};color:${c.text}">${escapeHtml(t)}</span>`;
+  }).join('');
+}
+
 async function loadTags() {
   const tags = await api('/tags');
+  tagColorMap = {};
+  [...tags].sort((a, b) => a.tag.localeCompare(b.tag)).forEach(({ tag }, i) => {
+    tagColorMap[tag] = TAG_PALETTE[i % TAG_PALETTE.length];
+  });
   tagCloud.innerHTML = '';
   if (!tags.length) return;
   tags.forEach(({ tag, count }) => {
+    const c = tagColor(tag);
+    const isActive = activeTag === tag;
     const chip = document.createElement('button');
-    chip.className = 'tag-chip' + (activeTag === tag ? ' active' : '');
+    chip.className = 'tag-chip' + (isActive ? ' active' : '');
+    chip.style.borderColor = isActive ? c.strong : c.text;
+    chip.style.color = isActive ? '#fff' : c.text;
+    chip.style.background = isActive ? c.strong : 'var(--surface)';
     chip.innerHTML = `${escapeHtml(tag)}<span class="count">${count}</span>`;
-    chip.onclick = () => {
+    chip.onclick = async () => {
       activeTag = activeTag === tag ? null : tag;
-      loadTags();
+      await loadTags();
       loadRecipes();
     };
     tagCloud.appendChild(chip);
@@ -299,7 +352,7 @@ function renderGrid() {
     card.innerHTML = `
       <h3>${escapeHtml(r.title)}</h3>
       <div class="excerpt">${escapeHtml(r.excerpt || '')}</div>
-      <div class="card-tags">${r.tags.map(t => `<span class="mini-tag">${escapeHtml(t)}</span>`).join('')}</div>
+      <div class="card-tags">${miniTagsHtml(r.tags)}</div>
     `;
     card.onclick = () => openDetail(r.id);
     grid.appendChild(card);
@@ -312,7 +365,7 @@ let currentDetail = null;
 async function openDetail(id) {
   currentDetail = await api(`/recipes/${id}`);
   $('#detail-title').textContent = currentDetail.title;
-  $('#detail-tags').innerHTML = currentDetail.tags.map(t => `<span class="mini-tag">${escapeHtml(t)}</span>`).join('');
+  $('#detail-tags').innerHTML = miniTagsHtml(currentDetail.tags);
   $('#detail-content').innerHTML = marked.parse(currentDetail.content || '_(brak treści)_');
   const d = new Date(currentDetail.updated_at);
   $('#detail-meta').textContent = `Zaktualizowano ${d.toLocaleDateString('pl-PL')} ${d.toLocaleTimeString('pl-PL', {hour:'2-digit',minute:'2-digit'})}`;
@@ -328,8 +381,8 @@ $('#btn-delete').onclick = async () => {
   await api(`/recipes/${currentDetail.id}`, { method: 'DELETE' });
   $('#detail-overlay').classList.remove('active');
   showToast('Usunięto przepis');
+  await loadTags();
   loadRecipes();
-  loadTags();
 };
 
 $('#btn-edit').onclick = () => {
@@ -389,8 +442,8 @@ $('#btn-save').onclick = async () => {
       showToast('Dodano przepis');
     }
     closeForm();
+    await loadTags();
     loadRecipes();
-    loadTags();
   } catch (e) {
     showToast(e.message);
   }
@@ -416,8 +469,8 @@ $('#import-file-input').addEventListener('change', async e => {
   try {
     const created = await api('/recipes/import', { method: 'POST', body: formData });
     showToast(`Zaimportowano ${created.length} ${created.length === 1 ? 'przepis' : 'przepisów'}`);
+    await loadTags();
     loadRecipes();
-    loadTags();
   } catch (err) {
     showToast(err.message);
   }
@@ -425,8 +478,10 @@ $('#import-file-input').addEventListener('change', async e => {
 });
 
 // ── Init ──
-loadTags();
-loadRecipes();
+(async () => {
+  await loadTags();
+  loadRecipes();
+})();
 </script>
 </body>
 </html>
