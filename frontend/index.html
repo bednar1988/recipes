@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Przepisy</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400;0,600;1,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #faf6f0;
+    --surface: #ffffff;
+    --surface2: #f4ede3;
+    --border: #e7dcc9;
+    --accent: #c1602f;
+    --accent-soft: #f0d9c4;
+    --accent2: #6b7d4f;
+    --text: #3a3229;
+    --text2: #8a7d6a;
+    --text3: #b4a690;
+    --danger: #b5402f;
+    --font-display: 'Fraunces', serif;
+    --font-body: 'Inter', sans-serif;
+    --radius: 14px;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: var(--font-body); font-size: 14px; min-height: 100vh; }
+
+  .app { max-width: 1100px; margin: 0 auto; padding: 36px 24px 80px; }
+
+  header { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; margin-bottom: 28px; flex-wrap: wrap; }
+  .header-left h1 { font-family: var(--font-display); font-size: 34px; font-weight: 600; color: var(--text); }
+  .header-left p { color: var(--text2); margin-top: 4px; font-size: 13px; }
+  .header-actions { display: flex; gap: 10px; }
+
+  .btn {
+    font-family: var(--font-body); font-size: 13px; font-weight: 500; cursor: pointer;
+    border-radius: 10px; padding: 10px 18px; border: 1px solid transparent; transition: all 0.15s;
+  }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: #a94f24; }
+  .btn-secondary { background: var(--surface); color: var(--text); border-color: var(--border); }
+  .btn-secondary:hover { background: var(--surface2); }
+  .btn-danger { background: transparent; color: var(--danger); border-color: var(--danger); }
+  .btn-danger:hover { background: #fbe9e5; }
+  .btn-text { background: transparent; color: var(--text2); border: none; padding: 6px 8px; }
+  .btn-text:hover { color: var(--text); }
+
+  .toolbar { display: flex; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; align-items: center; }
+  .search-input {
+    flex: 1; min-width: 220px; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 11px 16px; font-family: var(--font-body); font-size: 14px;
+    color: var(--text); outline: none;
+  }
+  .search-input:focus { border-color: var(--accent); }
+
+  .tag-cloud { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 28px; }
+  .tag-chip {
+    font-size: 12px; padding: 6px 13px; border-radius: 999px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--text2); cursor: pointer; transition: all 0.15s;
+  }
+  .tag-chip:hover { border-color: var(--accent); color: var(--accent); }
+  .tag-chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .tag-chip .count { opacity: 0.6; margin-left: 4px; }
+
+  .empty-state { text-align: center; padding: 80px 20px; color: var(--text2); }
+  .empty-state .big { font-family: var(--font-display); font-size: 22px; color: var(--text); margin-bottom: 8px; }
+
+  .recipe-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+  .recipe-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 20px; cursor: pointer; transition: all 0.15s; display: flex; flex-direction: column; gap: 8px;
+  }
+  .recipe-card:hover { border-color: var(--accent); box-shadow: 0 4px 16px rgba(193,96,47,0.10); transform: translateY(-1px); }
+  .recipe-card h3 { font-family: var(--font-display); font-size: 18px; font-weight: 600; color: var(--text); }
+  .recipe-card .excerpt { color: var(--text2); font-size: 13px; line-height: 1.5; flex: 1; }
+  .recipe-card .card-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+  .mini-tag { font-size: 11px; padding: 3px 9px; border-radius: 999px; background: var(--surface2); color: var(--accent2); }
+
+  /* ── Modal / overlay ── */
+  .overlay {
+    display: none; position: fixed; inset: 0; background: rgba(58,50,41,0.35);
+    align-items: flex-start; justify-content: center; z-index: 50; padding: 40px 20px; overflow-y: auto;
+  }
+  .overlay.active { display: flex; }
+  .modal {
+    background: var(--surface); border-radius: var(--radius); width: 100%; max-width: 720px;
+    padding: 32px; box-shadow: 0 20px 60px rgba(58,50,41,0.25);
+  }
+  .modal-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; gap: 12px; }
+  .modal-header h2 { font-family: var(--font-display); font-size: 24px; font-weight: 600; }
+  .modal-close { background: none; border: none; font-size: 20px; color: var(--text2); cursor: pointer; line-height: 1; padding: 4px; }
+  .modal-close:hover { color: var(--text); }
+
+  .detail-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 18px; }
+  .detail-content { line-height: 1.7; color: var(--text); }
+  .detail-content h1, .detail-content h2, .detail-content h3 { font-family: var(--font-display); margin: 18px 0 8px; }
+  .detail-content h1:first-child, .detail-content h2:first-child, .detail-content h3:first-child { margin-top: 0; }
+  .detail-content p { margin-bottom: 10px; }
+  .detail-content ul, .detail-content ol { margin: 0 0 12px 22px; }
+  .detail-content li { margin-bottom: 4px; }
+  .detail-content code { background: var(--surface2); padding: 1px 6px; border-radius: 4px; font-size: 13px; }
+  .detail-content strong { color: var(--accent); }
+  .detail-meta { color: var(--text3); font-size: 12px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
+  .modal-footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; }
+
+  /* ── Form ── */
+  .field { margin-bottom: 16px; }
+  .field label { display: block; font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text2); margin-bottom: 6px; font-weight: 500; }
+  .field input, .field textarea {
+    width: 100%; background: var(--surface2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 11px 14px; font-family: var(--font-body); font-size: 14px; color: var(--text); outline: none; resize: vertical;
+  }
+  .field input:focus, .field textarea:focus { border-color: var(--accent); background: var(--surface); }
+  .field textarea#f-content { min-height: 220px; font-family: 'SFMono-Regular', Consolas, monospace; font-size: 13px; line-height: 1.6; }
+  .field-hint { font-size: 11px; color: var(--text3); margin-top: 5px; }
+
+  .preview-toggle { display: flex; gap: 6px; margin-bottom: 8px; }
+  .preview-toggle button { font-size: 12px; padding: 5px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text2); cursor: pointer; }
+  .preview-toggle button.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  #f-preview { display: none; border: 1px solid var(--border); border-radius: 10px; padding: 16px; min-height: 220px; background: var(--surface); }
+  #f-preview.active { display: block; }
+  #f-content.hidden { display: none; }
+
+  .import-row { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; padding: 12px 16px; background: var(--surface2); border-radius: 10px; }
+  .import-row span { font-size: 12px; color: var(--text2); }
+
+  .toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: var(--text); color: var(--bg); padding: 12px 22px; border-radius: 10px; font-size: 13px;
+    opacity: 0; pointer-events: none; transition: all 0.25s; z-index: 100;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (max-width: 560px) {
+    .app { padding: 24px 16px 60px; }
+    header { flex-direction: column; align-items: flex-start; }
+    .modal { padding: 22px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header>
+    <div class="header-left">
+      <h1>Przepisy</h1>
+      <p>Notatnik kulinarny</p>
+    </div>
+    <div class="header-actions">
+      <button class="btn btn-secondary" id="btn-import-trigger">Importuj .md</button>
+      <button class="btn btn-primary" id="btn-new">+ Nowy przepis</button>
+    </div>
+  </header>
+
+  <input type="file" id="import-file-input" accept=".md,.markdown,text/markdown" multiple style="display:none">
+
+  <div class="toolbar">
+    <input type="text" class="search-input" id="search-input" placeholder="Szukaj po tytule lub treści…">
+  </div>
+
+  <div class="tag-cloud" id="tag-cloud"></div>
+
+  <div id="grid-wrap">
+    <div class="recipe-grid" id="recipe-grid"></div>
+    <div class="empty-state" id="empty-state" style="display:none">
+      <div class="big">Brak przepisów</div>
+      <div>Dodaj pierwszy przepis albo zaimportuj plik .md</div>
+    </div>
+  </div>
+</div>
+
+<!-- Detail modal -->
+<div class="overlay" id="detail-overlay">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="detail-title"></h2>
+      <button class="modal-close" data-close-detail>&times;</button>
+    </div>
+    <div class="detail-tags" id="detail-tags"></div>
+    <div class="detail-content" id="detail-content"></div>
+    <div class="detail-meta" id="detail-meta"></div>
+    <div class="modal-footer">
+      <button class="btn btn-danger" id="btn-delete">Usuń</button>
+      <button class="btn btn-secondary" id="btn-edit">Edytuj</button>
+    </div>
+  </div>
+</div>
+
+<!-- Edit/create modal -->
+<div class="overlay" id="form-overlay">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="form-heading">Nowy przepis</h2>
+      <button class="modal-close" data-close-form>&times;</button>
+    </div>
+    <div class="field">
+      <label for="f-title">Tytuł</label>
+      <input type="text" id="f-title" placeholder="np. Curry z ciecierzycą">
+    </div>
+    <div class="field">
+      <label for="f-tags">Etykiety</label>
+      <input type="text" id="f-tags" placeholder="np. wegańskie, indyjskie, obiad (oddzielone przecinkami)">
+    </div>
+    <div class="field">
+      <label>Treść (Markdown)</label>
+      <div class="preview-toggle">
+        <button type="button" id="tab-write" class="active">Pisz</button>
+        <button type="button" id="tab-preview">Podgląd</button>
+      </div>
+      <textarea id="f-content" placeholder="## Składniki&#10;- ...&#10;&#10;## Przygotowanie&#10;1. ..."></textarea>
+      <div id="f-preview" class="detail-content"></div>
+      <div class="field-hint">Wklej dowolny tekst albo markdown — składniki, kroki, notatki.</div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" data-close-form>Anuluj</button>
+      <button class="btn btn-primary" id="btn-save">Zapisz</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API = '/api';
+let recipes = [];
+let activeTag = null;
+let searchQuery = '';
+let editingId = null;
+
+const $ = sel => document.querySelector(sel);
+const grid = $('#recipe-grid');
+const emptyState = $('#empty-state');
+const tagCloud = $('#tag-cloud');
+
+function showToast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch(API + path, {
+    headers: opts.body && !(opts.body instanceof FormData) ? { 'Content-Type': 'application/json' } : undefined,
+    ...opts,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || 'Błąd');
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+function escapeHtml(s) {
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+async function loadTags() {
+  const tags = await api('/tags');
+  tagCloud.innerHTML = '';
+  if (!tags.length) return;
+  tags.forEach(({ tag, count }) => {
+    const chip = document.createElement('button');
+    chip.className = 'tag-chip' + (activeTag === tag ? ' active' : '');
+    chip.innerHTML = `${escapeHtml(tag)}<span class="count">${count}</span>`;
+    chip.onclick = () => {
+      activeTag = activeTag === tag ? null : tag;
+      loadTags();
+      loadRecipes();
+    };
+    tagCloud.appendChild(chip);
+  });
+}
+
+async function loadRecipes() {
+  const params = new URLSearchParams();
+  if (searchQuery) params.set('q', searchQuery);
+  if (activeTag) params.set('tag', activeTag);
+  recipes = await api('/recipes?' + params.toString());
+  renderGrid();
+}
+
+function renderGrid() {
+  grid.innerHTML = '';
+  emptyState.style.display = recipes.length ? 'none' : 'block';
+  if (!recipes.length) {
+    const filtered = !!(searchQuery || activeTag);
+    emptyState.querySelector('.big').textContent = filtered ? 'Brak wyników' : 'Brak przepisów';
+    emptyState.querySelector('div:last-child').textContent = filtered
+      ? 'Nic nie pasuje do wyszukiwania lub wybranej etykiety'
+      : 'Dodaj pierwszy przepis albo zaimportuj plik .md';
+  }
+  recipes.forEach(r => {
+    const card = document.createElement('div');
+    card.className = 'recipe-card';
+    card.innerHTML = `
+      <h3>${escapeHtml(r.title)}</h3>
+      <div class="excerpt">${escapeHtml(r.excerpt || '')}</div>
+      <div class="card-tags">${r.tags.map(t => `<span class="mini-tag">${escapeHtml(t)}</span>`).join('')}</div>
+    `;
+    card.onclick = () => openDetail(r.id);
+    grid.appendChild(card);
+  });
+}
+
+// ── Detail modal ──
+let currentDetail = null;
+
+async function openDetail(id) {
+  currentDetail = await api(`/recipes/${id}`);
+  $('#detail-title').textContent = currentDetail.title;
+  $('#detail-tags').innerHTML = currentDetail.tags.map(t => `<span class="mini-tag">${escapeHtml(t)}</span>`).join('');
+  $('#detail-content').innerHTML = marked.parse(currentDetail.content || '_(brak treści)_');
+  const d = new Date(currentDetail.updated_at);
+  $('#detail-meta').textContent = `Zaktualizowano ${d.toLocaleDateString('pl-PL')} ${d.toLocaleTimeString('pl-PL', {hour:'2-digit',minute:'2-digit'})}`;
+  $('#detail-overlay').classList.add('active');
+}
+
+$('[data-close-detail]').onclick = () => $('#detail-overlay').classList.remove('active');
+$('#detail-overlay').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.classList.remove('active'); });
+
+$('#btn-delete').onclick = async () => {
+  if (!currentDetail) return;
+  if (!confirm(`Usunąć przepis „${currentDetail.title}”?`)) return;
+  await api(`/recipes/${currentDetail.id}`, { method: 'DELETE' });
+  $('#detail-overlay').classList.remove('active');
+  showToast('Usunięto przepis');
+  loadRecipes();
+  loadTags();
+};
+
+$('#btn-edit').onclick = () => {
+  if (!currentDetail) return;
+  $('#detail-overlay').classList.remove('active');
+  openForm(currentDetail);
+};
+
+// ── Form modal ──
+function openForm(recipe = null) {
+  editingId = recipe ? recipe.id : null;
+  $('#form-heading').textContent = recipe ? 'Edytuj przepis' : 'Nowy przepis';
+  $('#f-title').value = recipe ? recipe.title : '';
+  $('#f-tags').value = recipe ? recipe.tags.join(', ') : '';
+  $('#f-content').value = recipe ? recipe.content : '';
+  setFormTab('write');
+  $('#form-overlay').classList.add('active');
+  $('#f-title').focus();
+}
+
+function closeForm() {
+  $('#form-overlay').classList.remove('active');
+  editingId = null;
+}
+
+$('#btn-new').onclick = () => openForm();
+document.querySelectorAll('[data-close-form]').forEach(el => el.onclick = closeForm);
+$('#form-overlay').addEventListener('click', e => { if (e.target === e.currentTarget) closeForm(); });
+
+function setFormTab(tab) {
+  const writeTab = $('#tab-write'), previewTab = $('#tab-preview');
+  const textarea = $('#f-content'), preview = $('#f-preview');
+  if (tab === 'preview') {
+    preview.innerHTML = marked.parse($('#f-content').value || '_(brak treści)_');
+    textarea.classList.add('hidden'); preview.classList.add('active');
+    writeTab.classList.remove('active'); previewTab.classList.add('active');
+  } else {
+    textarea.classList.remove('hidden'); preview.classList.remove('active');
+    writeTab.classList.add('active'); previewTab.classList.remove('active');
+  }
+}
+$('#tab-write').onclick = () => setFormTab('write');
+$('#tab-preview').onclick = () => setFormTab('preview');
+
+$('#btn-save').onclick = async () => {
+  const title = $('#f-title').value.trim();
+  if (!title) { showToast('Tytuł jest wymagany'); return; }
+  const tags = $('#f-tags').value.split(',').map(t => t.trim()).filter(Boolean);
+  const content = $('#f-content').value;
+  const payload = { title, content, tags };
+  try {
+    if (editingId) {
+      await api(`/recipes/${editingId}`, { method: 'PUT', body: JSON.stringify(payload) });
+      showToast('Zapisano zmiany');
+    } else {
+      await api('/recipes', { method: 'POST', body: JSON.stringify(payload) });
+      showToast('Dodano przepis');
+    }
+    closeForm();
+    loadRecipes();
+    loadTags();
+  } catch (e) {
+    showToast(e.message);
+  }
+};
+
+// ── Search ──
+let searchDebounce;
+$('#search-input').addEventListener('input', e => {
+  clearTimeout(searchDebounce);
+  searchDebounce = setTimeout(() => {
+    searchQuery = e.target.value.trim();
+    loadRecipes();
+  }, 250);
+});
+
+// ── Import ──
+$('#btn-import-trigger').onclick = () => $('#import-file-input').click();
+$('#import-file-input').addEventListener('change', async e => {
+  const files = Array.from(e.target.files);
+  if (!files.length) return;
+  const formData = new FormData();
+  files.forEach(f => formData.append('files', f));
+  try {
+    const created = await api('/recipes/import', { method: 'POST', body: formData });
+    showToast(`Zaimportowano ${created.length} ${created.length === 1 ? 'przepis' : 'przepisów'}`);
+    loadRecipes();
+    loadTags();
+  } catch (err) {
+    showToast(err.message);
+  }
+  e.target.value = '';
+});
+
+// ── Init ──
+loadTags();
+loadRecipes();
+</script>
+</body>
+</html>
