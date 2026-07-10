@@ -38,10 +38,14 @@ def init_db():
             title TEXT NOT NULL,
             content TEXT NOT NULL DEFAULT '',
             tags TEXT NOT NULL DEFAULT '',
+            favorite INTEGER NOT NULL DEFAULT 0,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL
         );
     """)
+    columns = [r["name"] for r in conn.execute("PRAGMA table_info(recipes)").fetchall()]
+    if "favorite" not in columns:
+        conn.execute("ALTER TABLE recipes ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0")
     conn.commit()
     conn.close()
 
@@ -81,6 +85,7 @@ def row_to_summary(row) -> dict:
         "title": row["title"],
         "tags": tags,
         "excerpt": excerpt,
+        "favorite": bool(row["favorite"]),
         "updated_at": row["updated_at"],
     }
 
@@ -91,6 +96,7 @@ def row_to_detail(row) -> dict:
         "title": row["title"],
         "content": row["content"],
         "tags": tags_from_db(row["tags"]),
+        "favorite": bool(row["favorite"]),
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
     }
@@ -119,10 +125,14 @@ class RecipeIn(BaseModel):
     tags: List[str] = []
 
 
+class FavoriteIn(BaseModel):
+    favorite: bool
+
+
 # ==================== RECIPES ====================
 
 @app.get("/api/recipes")
-def list_recipes(q: Optional[str] = None, tag: List[str] = Query(default=[])):
+def list_recipes(q: Optional[str] = None, tag: List[str] = Query(default=[]), favorite: Optional[bool] = None):
     conn = get_db()
     sql = "SELECT * FROM recipes WHERE 1=1"
     params: list = []
@@ -133,6 +143,9 @@ def list_recipes(q: Optional[str] = None, tag: List[str] = Query(default=[])):
     for t in tag:
         sql += " AND tags LIKE ?"
         params.append(f"%,{t.strip().lower()},%")
+    if favorite is not None:
+        sql += " AND favorite = ?"
+        params.append(int(favorite))
     sql += " ORDER BY updated_at DESC"
     rows = conn.execute(sql, params).fetchall()
     conn.close()
@@ -190,6 +203,19 @@ def delete_recipe(recipe_id: int):
     conn.commit()
     conn.close()
     return {"deleted": recipe_id}
+
+
+@app.put("/api/recipes/{recipe_id}/favorite")
+def set_favorite(recipe_id: int, data: FavoriteIn):
+    conn = get_db()
+    row = conn.execute("SELECT id FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Recipe not found")
+    conn.execute("UPDATE recipes SET favorite = ? WHERE id = ?", (int(data.favorite), recipe_id))
+    conn.commit()
+    conn.close()
+    return get_recipe(recipe_id)
 
 
 @app.get("/api/tags")

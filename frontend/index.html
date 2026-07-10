@@ -54,7 +54,7 @@
   }
   .search-input:focus { border-color: var(--accent); }
 
-  .tag-cloud { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 28px; }
+  .tag-cloud { display: flex; gap: 8px; flex-wrap: wrap; flex: 1; }
   .tag-chip {
     font-size: 12px; padding: 6px 13px; border-radius: 999px; border: 1px solid var(--border);
     background: var(--surface); color: var(--text2); cursor: pointer; transition: all 0.15s;
@@ -70,12 +70,30 @@
   .recipe-card {
     background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
     padding: 20px; cursor: pointer; transition: all 0.15s; display: flex; flex-direction: column; gap: 8px;
+    position: relative;
   }
   .recipe-card:hover { border-color: var(--accent); box-shadow: 0 4px 16px rgba(193,96,47,0.10); transform: translateY(-1px); }
-  .recipe-card h3 { font-family: var(--font-display); font-size: 18px; font-weight: 600; color: var(--text); }
+  .recipe-card h3 { font-family: var(--font-display); font-size: 18px; font-weight: 600; color: var(--text); padding-right: 26px; }
   .recipe-card .excerpt { color: var(--text2); font-size: 13px; line-height: 1.5; flex: 1; }
   .recipe-card .card-tags { display: flex; gap: 6px; flex-wrap: wrap; }
   .mini-tag { font-size: 11px; padding: 3px 9px; border-radius: 999px; background: var(--surface2); color: var(--accent2); }
+
+  .fav-star {
+    background: none; border: none; cursor: pointer; font-size: 19px; line-height: 1; padding: 2px;
+    color: var(--text3); transition: color 0.15s, transform 0.1s;
+  }
+  .fav-star:hover { color: #d9a441; transform: scale(1.1); }
+  .fav-star.active { color: #d9a441; }
+  .recipe-card .fav-star { position: absolute; top: 16px; right: 14px; }
+
+  .filter-row { display: flex; align-items: center; gap: 10px; margin-bottom: 28px; flex-wrap: wrap; }
+  .favorite-filter {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 6px 13px 6px 11px;
+    border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text2);
+    cursor: pointer; transition: all 0.15s; flex-shrink: 0;
+  }
+  .favorite-filter:hover { border-color: #d9a441; color: #d9a441; }
+  .favorite-filter.active { background: #d9a441; border-color: #d9a441; color: #fff; }
 
   /* ── Modal / overlay ── */
   .overlay {
@@ -88,7 +106,9 @@
     padding: 32px; box-shadow: 0 20px 60px rgba(58,50,41,0.25);
   }
   .modal-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; gap: 12px; }
+  .modal-title-row { display: flex; align-items: center; gap: 8px; }
   .modal-header h2 { font-family: var(--font-display); font-size: 24px; font-weight: 600; }
+  .modal-title-row .fav-star { font-size: 22px; }
   .modal-close { background: none; border: none; font-size: 20px; color: var(--text2); cursor: pointer; line-height: 1; padding: 4px; }
   .modal-close:hover { color: var(--text); }
 
@@ -160,7 +180,10 @@
     <button class="btn btn-text" id="btn-clear-filters" style="display:none">&times; Wyczyść filtry</button>
   </div>
 
-  <div class="tag-cloud" id="tag-cloud"></div>
+  <div class="filter-row">
+    <button class="favorite-filter" id="btn-favorite-filter">★ Ulubione</button>
+    <div class="tag-cloud" id="tag-cloud"></div>
+  </div>
 
   <div id="grid-wrap">
     <div class="recipe-grid" id="recipe-grid"></div>
@@ -175,7 +198,10 @@
 <div class="overlay" id="detail-overlay">
   <div class="modal">
     <div class="modal-header">
-      <h2 id="detail-title"></h2>
+      <div class="modal-title-row">
+        <button class="fav-star" id="detail-fav-star">☆</button>
+        <h2 id="detail-title"></h2>
+      </div>
       <button class="modal-close" data-close-detail>&times;</button>
     </div>
     <div class="detail-tags" id="detail-tags"></div>
@@ -228,6 +254,7 @@ let recipes = [];
 let activeTags = new Set();
 let searchQuery = '';
 let editingId = null;
+let favoriteOnly = false;
 
 const $ = sel => document.querySelector(sel);
 const grid = $('#recipe-grid');
@@ -324,7 +351,7 @@ function renderTagCloud() {
   const tags = Object.keys(counts).sort((a, b) => counts[b] - counts[a] || a.localeCompare(b));
 
   tagCloud.innerHTML = '';
-  $('#btn-clear-filters').style.display = activeTags.size ? 'inline-flex' : 'none';
+  $('#btn-clear-filters').style.display = (activeTags.size || favoriteOnly) ? 'inline-flex' : 'none';
   if (!tags.length) return;
   tags.forEach(tag => {
     const c = tagColor(tag);
@@ -343,10 +370,16 @@ function renderTagCloud() {
   });
 }
 
+async function toggleFavorite(id, value) {
+  await api(`/recipes/${id}/favorite`, { method: 'PUT', body: JSON.stringify({ favorite: value }) });
+  loadRecipes();
+}
+
 async function loadRecipes() {
   const params = new URLSearchParams();
   if (searchQuery) params.set('q', searchQuery);
   activeTags.forEach(t => params.append('tag', t));
+  if (favoriteOnly) params.set('favorite', 'true');
   recipes = await api('/recipes?' + params.toString());
   renderGrid();
   renderTagCloud();
@@ -356,7 +389,7 @@ function renderGrid() {
   grid.innerHTML = '';
   emptyState.style.display = recipes.length ? 'none' : 'block';
   if (!recipes.length) {
-    const filtered = !!(searchQuery || activeTags.size);
+    const filtered = !!(searchQuery || activeTags.size || favoriteOnly);
     emptyState.querySelector('.big').textContent = filtered ? 'Brak wyników' : 'Brak przepisów';
     emptyState.querySelector('div:last-child').textContent = filtered
       ? 'Nic nie pasuje do wyszukiwania lub wybranych etykiet'
@@ -366,10 +399,15 @@ function renderGrid() {
     const card = document.createElement('div');
     card.className = 'recipe-card';
     card.innerHTML = `
+      <button class="fav-star${r.favorite ? ' active' : ''}" title="${r.favorite ? 'Usuń z ulubionych' : 'Dodaj do ulubionych'}">${r.favorite ? '★' : '☆'}</button>
       <h3>${escapeHtml(r.title)}</h3>
       <div class="excerpt">${escapeHtml(r.excerpt || '')}</div>
       <div class="card-tags">${miniTagsHtml(r.tags)}</div>
     `;
+    card.querySelector('.fav-star').onclick = e => {
+      e.stopPropagation();
+      toggleFavorite(r.id, !r.favorite);
+    };
     card.onclick = () => openDetail(r.id);
     grid.appendChild(card);
   });
@@ -378,6 +416,13 @@ function renderGrid() {
 // ── Detail modal ──
 let currentDetail = null;
 
+function renderDetailStar() {
+  const star = $('#detail-fav-star');
+  star.textContent = currentDetail.favorite ? '★' : '☆';
+  star.classList.toggle('active', currentDetail.favorite);
+  star.title = currentDetail.favorite ? 'Usuń z ulubionych' : 'Dodaj do ulubionych';
+}
+
 async function openDetail(id) {
   currentDetail = await api(`/recipes/${id}`);
   $('#detail-title').textContent = currentDetail.title;
@@ -385,8 +430,16 @@ async function openDetail(id) {
   $('#detail-content').innerHTML = marked.parse(currentDetail.content || '_(brak treści)_');
   const d = new Date(currentDetail.updated_at);
   $('#detail-meta').textContent = `Zaktualizowano ${d.toLocaleDateString('pl-PL')} ${d.toLocaleTimeString('pl-PL', {hour:'2-digit',minute:'2-digit'})}`;
+  renderDetailStar();
   $('#detail-overlay').classList.add('active');
 }
+
+$('#detail-fav-star').onclick = async () => {
+  if (!currentDetail) return;
+  currentDetail.favorite = !currentDetail.favorite;
+  renderDetailStar();
+  await toggleFavorite(currentDetail.id, currentDetail.favorite);
+};
 
 $('[data-close-detail]').onclick = () => $('#detail-overlay').classList.remove('active');
 $('#detail-overlay').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.classList.remove('active'); });
@@ -478,7 +531,15 @@ $('#search-input').addEventListener('input', e => {
 $('#btn-clear-filters').onclick = async () => {
   activeTags.clear();
   searchQuery = '';
+  favoriteOnly = false;
   $('#search-input').value = '';
+  $('#btn-favorite-filter').classList.remove('active');
+  await loadRecipes();
+};
+
+$('#btn-favorite-filter').onclick = async () => {
+  favoriteOnly = !favoriteOnly;
+  $('#btn-favorite-filter').classList.toggle('active', favoriteOnly);
   await loadRecipes();
 };
 
