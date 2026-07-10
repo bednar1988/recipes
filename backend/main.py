@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException, UploadFile, File
+from fastapi import FastAPI, HTTPException, UploadFile, File, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -122,7 +122,7 @@ class RecipeIn(BaseModel):
 # ==================== RECIPES ====================
 
 @app.get("/api/recipes")
-def list_recipes(q: Optional[str] = None, tag: Optional[str] = None):
+def list_recipes(q: Optional[str] = None, tag: List[str] = Query(default=[])):
     conn = get_db()
     sql = "SELECT * FROM recipes WHERE 1=1"
     params: list = []
@@ -130,9 +130,9 @@ def list_recipes(q: Optional[str] = None, tag: Optional[str] = None):
         sql += " AND (LOWER(title) LIKE ? OR LOWER(content) LIKE ?)"
         needle = f"%{q.lower()}%"
         params += [needle, needle]
-    if tag:
+    for t in tag:
         sql += " AND tags LIKE ?"
-        params.append(f"%,{tag.strip().lower()},%")
+        params.append(f"%,{t.strip().lower()},%")
     sql += " ORDER BY updated_at DESC"
     rows = conn.execute(sql, params).fetchall()
     conn.close()

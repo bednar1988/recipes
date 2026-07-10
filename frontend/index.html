@@ -157,6 +157,7 @@
 
   <div class="toolbar">
     <input type="text" class="search-input" id="search-input" placeholder="Szukaj po tytule lub treści…">
+    <button class="btn btn-text" id="btn-clear-filters" style="display:none">&times; Wyczyść filtry</button>
   </div>
 
   <div class="tag-cloud" id="tag-cloud"></div>
@@ -224,7 +225,7 @@
 <script>
 const API = '/api';
 let recipes = [];
-let activeTag = null;
+let activeTags = new Set();
 let searchQuery = '';
 let editingId = null;
 
@@ -278,8 +279,11 @@ const TAG_PALETTE = [
 ];
 
 // Assigned from the full known tag list (alphabetical, so it's stable across
-// re-renders and doesn't reshuffle when a tag's usage count changes) — see loadTags().
-// Falls back to a hash for a tag not yet in that list (e.g. mid-edit, not saved yet).
+// re-renders and doesn't reshuffle when a tag's usage count changes) — see
+// refreshTagColorMap(). This is independent from which tags are shown/selected;
+// the visible tag cloud itself is computed per-search from the current result
+// set (see renderTagCloud) so it can drill down as filters narrow. Falls back
+// to a hash for a tag not yet in the map (e.g. mid-edit, not saved yet).
 let tagColorMap = {};
 
 function hashColor(tag) {
@@ -302,27 +306,38 @@ function miniTagsHtml(tags) {
   }).join('');
 }
 
-async function loadTags() {
+async function refreshTagColorMap() {
   const tags = await api('/tags');
   tagColorMap = {};
   [...tags].sort((a, b) => a.tag.localeCompare(b.tag)).forEach(({ tag }, i) => {
     tagColorMap[tag] = TAG_PALETTE[i % TAG_PALETTE.length];
   });
+}
+
+// Facet-style drill-down: the tag cloud always reflects tags actually present
+// on the currently loaded (already filtered) recipes, with counts scoped to
+// that set — so selecting a tag narrows subsequent tag choices to ones that
+// co-occur with it. Selected tags stay visible (filled) so they can be toggled off.
+function renderTagCloud() {
+  const counts = {};
+  recipes.forEach(r => r.tags.forEach(t => { counts[t] = (counts[t] || 0) + 1; }));
+  const tags = Object.keys(counts).sort((a, b) => counts[b] - counts[a] || a.localeCompare(b));
+
   tagCloud.innerHTML = '';
+  $('#btn-clear-filters').style.display = activeTags.size ? 'inline-flex' : 'none';
   if (!tags.length) return;
-  tags.forEach(({ tag, count }) => {
+  tags.forEach(tag => {
     const c = tagColor(tag);
-    const isActive = activeTag === tag;
+    const isActive = activeTags.has(tag);
     const chip = document.createElement('button');
     chip.className = 'tag-chip' + (isActive ? ' active' : '');
     chip.style.borderColor = isActive ? c.strong : c.text;
     chip.style.color = isActive ? '#fff' : c.text;
     chip.style.background = isActive ? c.strong : 'var(--surface)';
-    chip.innerHTML = `${escapeHtml(tag)}<span class="count">${count}</span>`;
+    chip.innerHTML = `${escapeHtml(tag)}<span class="count">${counts[tag]}</span>`;
     chip.onclick = async () => {
-      activeTag = activeTag === tag ? null : tag;
-      await loadTags();
-      loadRecipes();
+      if (activeTags.has(tag)) activeTags.delete(tag); else activeTags.add(tag);
+      await loadRecipes();
     };
     tagCloud.appendChild(chip);
   });
@@ -331,19 +346,20 @@ async function loadTags() {
 async function loadRecipes() {
   const params = new URLSearchParams();
   if (searchQuery) params.set('q', searchQuery);
-  if (activeTag) params.set('tag', activeTag);
+  activeTags.forEach(t => params.append('tag', t));
   recipes = await api('/recipes?' + params.toString());
   renderGrid();
+  renderTagCloud();
 }
 
 function renderGrid() {
   grid.innerHTML = '';
   emptyState.style.display = recipes.length ? 'none' : 'block';
   if (!recipes.length) {
-    const filtered = !!(searchQuery || activeTag);
+    const filtered = !!(searchQuery || activeTags.size);
     emptyState.querySelector('.big').textContent = filtered ? 'Brak wyników' : 'Brak przepisów';
     emptyState.querySelector('div:last-child').textContent = filtered
-      ? 'Nic nie pasuje do wyszukiwania lub wybranej etykiety'
+      ? 'Nic nie pasuje do wyszukiwania lub wybranych etykiet'
       : 'Dodaj pierwszy przepis albo zaimportuj plik .md';
   }
   recipes.forEach(r => {
@@ -381,7 +397,7 @@ $('#btn-delete').onclick = async () => {
   await api(`/recipes/${currentDetail.id}`, { method: 'DELETE' });
   $('#detail-overlay').classList.remove('active');
   showToast('Usunięto przepis');
-  await loadTags();
+  await refreshTagColorMap();
   loadRecipes();
 };
 
@@ -442,7 +458,7 @@ $('#btn-save').onclick = async () => {
       showToast('Dodano przepis');
     }
     closeForm();
-    await loadTags();
+    await refreshTagColorMap();
     loadRecipes();
   } catch (e) {
     showToast(e.message);
@@ -459,6 +475,13 @@ $('#search-input').addEventListener('input', e => {
   }, 250);
 });
 
+$('#btn-clear-filters').onclick = async () => {
+  activeTags.clear();
+  searchQuery = '';
+  $('#search-input').value = '';
+  await loadRecipes();
+};
+
 // ── Import ──
 $('#btn-import-trigger').onclick = () => $('#import-file-input').click();
 $('#import-file-input').addEventListener('change', async e => {
@@ -469,7 +492,7 @@ $('#import-file-input').addEventListener('change', async e => {
   try {
     const created = await api('/recipes/import', { method: 'POST', body: formData });
     showToast(`Zaimportowano ${created.length} ${created.length === 1 ? 'przepis' : 'przepisów'}`);
-    await loadTags();
+    await refreshTagColorMap();
     loadRecipes();
   } catch (err) {
     showToast(err.message);
@@ -479,7 +502,7 @@ $('#import-file-input').addEventListener('change', async e => {
 
 // ── Init ──
 (async () => {
-  await loadTags();
+  await refreshTagColorMap();
   loadRecipes();
 })();
 </script>
