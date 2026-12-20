@@ -156,6 +156,27 @@
   .field input:focus, .field textarea:focus { border-color: var(--accent); background: var(--surface); }
   .field textarea#f-content { min-height: 220px; font-family: 'SFMono-Regular', Consolas, monospace; font-size: 13px; line-height: 1.6; }
   .field-hint { font-size: 11px; color: var(--text3); margin-top: 5px; font-style: italic; }
+  #review-resolution label { display: flex; align-items: center; gap: 7px; margin-top: 8px; font-family: var(--font-body); font-size: 11px; text-transform: none; letter-spacing: 0; }
+  #review-resolution input { width: auto; flex: none; }
+  .form-modal { max-width: 900px; }
+  .form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .ingredients-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .ingredients-heading label { margin-bottom: 0; }
+  .ingredient-row { display: grid; grid-template-columns: minmax(140px, 1.5fr) 90px 100px 130px 32px; gap: 7px; align-items: start; margin-bottom: 8px; }
+  .ingredient-row input { padding: 8px 9px; font-size: 12px; }
+  .ingredient-row .ingredient-extra { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .ingredient-row .ingredient-extra input { flex: 1; min-width: 140px; }
+  .ingredient-row .ingredient-extra label { display: inline-flex; align-items: center; gap: 4px; margin: 0; font-family: var(--font-body); font-size: 11px; text-transform: none; }
+  .ingredient-row .ingredient-extra input[type='checkbox'] { width: auto; flex: none; }
+  .ingredient-source { grid-column: 1 / -1; color: var(--text3); font-size: 10px; font-style: italic; }
+  .remove-ingredient { border: 1px solid var(--border); background: var(--surface); color: var(--danger); cursor: pointer; height: 35px; }
+  .planning-summary { margin: 0 0 18px 20px; padding: 12px 14px; background: var(--surface2); border-left: 3px solid var(--accent2); }
+  .planning-summary.needs-review { border-left-color: var(--accent); }
+  .planning-summary strong { display: block; margin-bottom: 5px; }
+  .planning-summary ul { margin: 8px 0 0 18px; }
+  .review-reasons { color: var(--text2); font-size: 11px; margin-top: 6px; }
+  .status-badge { display: inline-block; font-family: var(--font-display); font-size: 9px; text-transform: uppercase; padding: 3px 6px; border: 1px solid var(--accent2); color: var(--accent2); }
+  .status-badge.needs-review { border-color: var(--accent); color: var(--accent); }
 
   .preview-toggle { display: flex; gap: 6px; margin-bottom: 8px; }
   .preview-toggle button {
@@ -183,6 +204,9 @@
     .app { padding: 24px 16px 60px; }
     header { flex-direction: column; align-items: flex-start; }
     .modal { padding: 22px; }
+    .form-grid { grid-template-columns: 1fr; }
+    .ingredient-row { grid-template-columns: 1fr 80px 80px 32px; }
+    .ingredient-row input[data-field='category'] { grid-column: 1 / 3; }
   }
 </style>
 </head>
@@ -232,6 +256,7 @@
       <button class="modal-close" data-close-detail>&times;</button>
     </div>
     <div class="detail-tags" id="detail-tags"></div>
+    <div id="detail-planning"></div>
     <div class="detail-content" id="detail-content"></div>
     <div class="detail-meta" id="detail-meta"></div>
     <div class="modal-footer">
@@ -243,7 +268,7 @@
 
 <!-- Edit/create modal -->
 <div class="overlay" id="form-overlay">
-  <div class="modal">
+  <div class="modal form-modal">
     <div class="modal-header">
       <h2 id="form-heading">Nowy przepis</h2>
       <button class="modal-close" data-close-form>&times;</button>
@@ -256,15 +281,38 @@
       <label for="f-tags">Etykiety</label>
       <input type="text" id="f-tags" placeholder="np. wegańskie, indyjskie, obiad (oddzielone przecinkami)">
     </div>
+    <div class="field form-grid">
+      <div>
+        <label for="f-servings">Porcje</label>
+        <input type="number" id="f-servings" min="1" step="1" placeholder="np. 4">
+      </div>
+      <div>
+        <label for="f-days">Na ile dni</label>
+        <input type="number" id="f-days" min="1" max="365" step="1" placeholder="wymagane dla plannera">
+      </div>
+      <div>
+        <label for="f-servings-text">Opis wydajności</label>
+        <input type="text" id="f-servings-text" placeholder="np. 4 porcje / ok. 40 sztuk">
+      </div>
+    </div>
     <div class="field">
-      <label>Treść (Markdown)</label>
+      <div class="ingredients-heading">
+        <label>Składniki</label>
+        <button type="button" class="btn btn-secondary" id="btn-add-ingredient">+ Dodaj składnik</button>
+      </div>
+      <div id="ingredients-editor"></div>
+      <div class="field-hint">Ilość i jednostka są potrzebne do listy zakupów. Pole „Na ile dni” nie jest wyliczane z porcji. Przy oznaczonym składniku review znika dopiero po zaznaczeniu „potwierdź review składnika”.</div>
+      <div id="review-resolution" class="field-hint"></div>
+    </div>
+    <div class="field">
+      <label>Opis i przygotowanie (Markdown)</label>
       <div class="preview-toggle">
         <button type="button" id="tab-write" class="active">Pisz</button>
         <button type="button" id="tab-preview">Podgląd</button>
       </div>
-      <textarea id="f-content" placeholder="## Składniki&#10;- ...&#10;&#10;## Przygotowanie&#10;1. ..."></textarea>
+      <textarea id="f-content" placeholder="Krótki opis&#10;&#10;## Przygotowanie&#10;1. ..."></textarea>
       <div id="f-preview" class="detail-content"></div>
-      <div class="field-hint">Wklej dowolny tekst albo markdown — składniki, kroki, notatki.</div>
+      <div class="field-hint">Składniki edytujesz powyżej; tutaj zostaw opis, kroki i notatki. Stare pliki .md nadal można importować.</div>
     </div>
     <div class="modal-footer">
       <button class="btn btn-secondary" data-close-form>Anuluj</button>
@@ -282,6 +330,7 @@ let activeTags = new Set();
 let searchQuery = '';
 let editingId = null;
 let favoriteOnly = false;
+let editorIngredients = [];
 
 const $ = sel => document.querySelector(sel);
 const grid = $('#recipe-grid');
@@ -308,9 +357,13 @@ async function api(path, opts = {}) {
 }
 
 function escapeHtml(s) {
-  const d = document.createElement('div');
-  d.textContent = s;
-  return d.innerHTML;
+  return String(s ?? '').replace(/[&<>"']/g, character => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#039;'
+  })[character]);
 }
 
 // ── Tag colors: deterministic hash of the tag name → a fixed palette,
@@ -429,6 +482,7 @@ function renderGrid() {
       <button class="fav-star${r.favorite ? ' active' : ''}" title="${r.favorite ? 'Usuń z ulubionych' : 'Dodaj do ulubionych'}">${r.favorite ? '★' : '☆'}</button>
       <h3>${escapeHtml(r.title)}</h3>
       <div class="excerpt">${escapeHtml(r.excerpt || '')}</div>
+      <div><span class="status-badge${r.planning_ready ? '' : ' needs-review'}">${r.planning_ready ? 'Gotowy dla plannera' : 'Wymaga uzupełnienia'}</span></div>
       <div class="card-tags">${miniTagsHtml(r.tags)}</div>
     `;
     card.querySelector('.fav-star').onclick = e => {
@@ -450,11 +504,48 @@ function renderDetailStar() {
   star.title = currentDetail.favorite ? 'Usuń z ulubionych' : 'Dodaj do ulubionych';
 }
 
+function ingredientQuantity(item) {
+  const unit = item.unit ? ` ${item.unit}` : '';
+  if (item.quantity !== null && item.quantity !== undefined) return `${item.quantity}${unit}`;
+  if (item.quantity_min !== null && item.quantity_min !== undefined) {
+    return `${item.quantity_min}–${item.quantity_max ?? '?'}${unit}`;
+  }
+  return item.unit || 'ilość do uzupełnienia';
+}
+
+const REVIEW_LABELS = {
+  legacy_format: 'stary format Markdown',
+  days_missing: 'uzupełnij „Na ile dni”',
+  missing_servings: 'uzupełnij porcje',
+  missing_ingredients: 'brak składników',
+  ingredients_require_review: 'sprawdź oznaczone składniki',
+  alternative: 'wybierz jeden wariant zamiast „lub”',
+  quantity_range: 'wybierz dokładną ilość zamiast zakresu',
+  approximate_quantity: 'podaj dokładną ilość',
+  missing_quantity: 'podaj ilość',
+  duplicate_ingredients: 'połącz duplikaty nazw składników',
+  invalid_frontmatter: 'popraw YAML frontmatter',
+};
+
+function renderPlanningSummary(recipe) {
+  const ingredients = recipe.ingredients || [];
+  const reasons = (recipe.review_reasons || []).map(reason => REVIEW_LABELS[reason] || reason);
+  const rows = ingredients.map(item => `<li><strong>${escapeHtml(item.name || 'Bez nazwy')}</strong> — ${escapeHtml(ingredientQuantity(item))}${item.optional ? ' (opcjonalnie)' : ''}${item.group ? ` · ${escapeHtml(item.group)}` : ''}${item.review_reasons?.length ? ` <span class="review-reasons">${escapeHtml(item.review_reasons.map(reason => REVIEW_LABELS[reason] || reason).join(', '))}</span>` : ''}</li>`).join('');
+  const original = recipe.legacy_content ? `<details><summary>Oryginalny Markdown przed migracją</summary><pre>${escapeHtml(recipe.legacy_content)}</pre></details>` : '';
+  return `<div class="planning-summary${recipe.planning_ready ? '' : ' needs-review'}">
+    <strong>${recipe.planning_ready ? 'Gotowy dla plannera' : 'Wymaga uzupełnienia przed planowaniem'}</strong>
+    <span>${escapeHtml(recipe.servings_text || recipe.servings || 'Porcje do uzupełnienia')} · ${recipe.days ? `${escapeHtml(recipe.days)} dni` : 'days: null'}</span>
+    ${reasons.length ? `<div class="review-reasons">${escapeHtml(reasons.join(' · '))}</div>` : ''}
+    ${rows ? `<ul>${rows}</ul>` : ''}${original}
+  </div>`;
+}
+
 async function openDetail(id) {
   currentDetail = await api(`/recipes/${id}`);
   $('#detail-title').textContent = currentDetail.title;
   $('#detail-tags').innerHTML = miniTagsHtml(currentDetail.tags);
-  $('#detail-content').innerHTML = marked.parse(currentDetail.content || '_(brak treści)_');
+  $('#detail-planning').innerHTML = renderPlanningSummary(currentDetail);
+  $('#detail-content').innerHTML = marked.parse(currentDetail.body || currentDetail.content || '_(brak treści)_');
   const d = new Date(currentDetail.updated_at);
   $('#detail-meta').textContent = `Zaktualizowano ${d.toLocaleDateString('pl-PL')} ${d.toLocaleTimeString('pl-PL', {hour:'2-digit',minute:'2-digit'})}`;
   renderDetailStar();
@@ -488,12 +579,50 @@ $('#btn-edit').onclick = () => {
 };
 
 // ── Form modal ──
+function blankIngredient() {
+  return {
+    name: '', quantity: null, quantity_min: null, quantity_max: null,
+    unit: '', category: 'Inne', note: '', optional: false, group: null,
+    review_reasons: [], review_resolved: false, warnings: [], source_text: ''
+  };
+}
+
+function renderIngredientEditor() {
+  $('#ingredients-editor').innerHTML = editorIngredients.map((item, index) => `
+    <div class="ingredient-row" data-index="${index}">
+      <input data-field="name" value="${escapeHtml(item.name)}" placeholder="Nazwa składnika" aria-label="Nazwa składnika">
+      <input data-field="quantity" type="number" min="0" step="any" value="${item.quantity ?? ''}" placeholder="Ilość" aria-label="Ilość">
+      <input data-field="unit" value="${escapeHtml(item.unit)}" placeholder="j.m." aria-label="Jednostka">
+      <input data-field="category" value="${escapeHtml(item.category || 'Inne')}" placeholder="Kategoria" aria-label="Kategoria">
+      <button type="button" class="remove-ingredient" data-action="remove-ingredient" aria-label="Usuń składnik">×</button>
+      <div class="ingredient-extra">
+        <input data-field="note" value="${escapeHtml(item.note)}" placeholder="Notatka / sposób przygotowania" aria-label="Notatka">
+        <input data-field="group" value="${escapeHtml(item.group || '')}" placeholder="Grupa (opcjonalnie)" aria-label="Grupa">
+        <label><input type="checkbox" data-field="optional" ${item.optional ? 'checked' : ''}> opcjonalnie</label>
+        ${item.review_reasons?.length ? `<label><input type="checkbox" data-field="review_resolved" ${item.review_resolved ? 'checked' : ''}> potwierdź review składnika</label>` : ''}
+      </div>
+      ${item.source_text ? `<div class="ingredient-source">Oryginał: ${escapeHtml(item.source_text)}</div>` : ''}
+      ${item.review_reasons?.length ? `<div class="ingredient-source review-reasons">Do sprawdzenia: ${escapeHtml(item.review_reasons.map(reason => REVIEW_LABELS[reason] || reason).join(', '))}</div>` : ''}
+    </div>`).join('');
+}
+
 function openForm(recipe = null) {
   editingId = recipe ? recipe.id : null;
   $('#form-heading').textContent = recipe ? 'Edytuj przepis' : 'Nowy przepis';
   $('#f-title').value = recipe ? recipe.title : '';
   $('#f-tags').value = recipe ? recipe.tags.join(', ') : '';
-  $('#f-content').value = recipe ? recipe.content : '';
+  $('#f-servings').value = recipe?.servings ?? '';
+  $('#f-servings-text').value = recipe?.servings_text || (recipe?.servings ? String(recipe.servings) : '');
+  $('#f-days').value = recipe?.days ?? '';
+  $('#f-content').value = recipe ? (recipe.body ?? recipe.content) : '';
+  editorIngredients = recipe?.ingredients?.length
+    ? JSON.parse(JSON.stringify(recipe.ingredients))
+    : [blankIngredient()];
+  const hasReview = Boolean(recipe?.review_reasons?.length || recipe?.unparsed_section_lines?.length);
+  $('#review-resolution').innerHTML = hasReview
+    ? '<label><input type="checkbox" id="f-resolve-review"> Potwierdzam, że problemy recipe-level i nierozpoznane linie są rozwiązane</label>'
+    : '';
+  renderIngredientEditor();
   setFormTab('write');
   $('#form-overlay').classList.add('active');
   $('#f-title').focus();
@@ -502,17 +631,66 @@ function openForm(recipe = null) {
 function closeForm() {
   $('#form-overlay').classList.remove('active');
   editingId = null;
+  editorIngredients = [];
 }
+
+$('#btn-add-ingredient').onclick = () => {
+  editorIngredients.push(blankIngredient());
+  renderIngredientEditor();
+  const rows = document.querySelectorAll('#ingredients-editor .ingredient-row');
+  rows[rows.length - 1]?.querySelector('[data-field="name"]')?.focus();
+};
+
+$('#ingredients-editor').addEventListener('click', event => {
+  const button = event.target.closest('[data-action="remove-ingredient"]');
+  if (!button) return;
+  const row = button.closest('.ingredient-row');
+  editorIngredients.splice(Number(row.dataset.index), 1);
+  if (!editorIngredients.length) editorIngredients.push(blankIngredient());
+  renderIngredientEditor();
+});
+
+$('#ingredients-editor').addEventListener('input', event => {
+  const input = event.target.closest('[data-field]');
+  if (!input) return;
+  const row = input.closest('.ingredient-row');
+  const item = editorIngredients[Number(row.dataset.index)];
+  const field = input.dataset.field;
+  if (field === 'optional' || field === 'review_resolved') item[field] = input.checked;
+  else if (field === 'quantity') item[field] = input.value === '' ? null : Number(input.value);
+  else item[field] = input.value;
+  if (field === 'quantity' && item.quantity !== null) {
+    item.quantity_min = null;
+    item.quantity_max = null;
+  }
+});
 
 $('#btn-new').onclick = () => openForm();
 document.querySelectorAll('[data-close-form]').forEach(el => el.onclick = closeForm);
 $('#form-overlay').addEventListener('click', e => { if (e.target === e.currentTarget) closeForm(); });
 
+function formIngredients() {
+  return editorIngredients.filter(item =>
+    item.name.trim() || item.quantity !== null || item.unit.trim() || item.note.trim() || item.group?.trim() || item.optional
+  ).map(item => ({ ...item, name: item.name.trim(), unit: item.unit.trim(), note: item.note.trim() }));
+}
+
+function optionalNumber(selector) {
+  const value = $(selector).value;
+  return value === '' ? null : Number(value);
+}
+
+function renderFormPreview() {
+  const items = formIngredients();
+  const ingredients = items.map(item => `<li><strong>${escapeHtml(item.name)}</strong> — ${escapeHtml(ingredientQuantity(item))}</li>`).join('');
+  return `${ingredients ? `<div class="planning-summary"><strong>Składniki</strong><ul>${ingredients}</ul></div>` : ''}${marked.parse($('#f-content').value || '_(brak treści)_')}`;
+}
+
 function setFormTab(tab) {
   const writeTab = $('#tab-write'), previewTab = $('#tab-preview');
   const textarea = $('#f-content'), preview = $('#f-preview');
   if (tab === 'preview') {
-    preview.innerHTML = marked.parse($('#f-content').value || '_(brak treści)_');
+    preview.innerHTML = renderFormPreview();
     textarea.classList.add('hidden'); preview.classList.add('active');
     writeTab.classList.remove('active'); previewTab.classList.add('active');
   } else {
@@ -528,7 +706,16 @@ $('#btn-save').onclick = async () => {
   if (!title) { showToast('Tytuł jest wymagany'); return; }
   const tags = $('#f-tags').value.split(',').map(t => t.trim()).filter(Boolean);
   const content = $('#f-content').value;
-  const payload = { title, content, tags };
+  const payload = {
+    title,
+    content,
+    tags,
+    servings: optionalNumber('#f-servings'),
+    servings_text: $('#f-servings-text').value.trim() || null,
+    days: optionalNumber('#f-days'),
+    ingredients: formIngredients(),
+    review_resolved: Boolean(document.querySelector('#f-resolve-review')?.checked),
+  };
   try {
     if (editingId) {
       await api(`/recipes/${editingId}`, { method: 'PUT', body: JSON.stringify(payload) });
@@ -579,7 +766,8 @@ $('#import-file-input').addEventListener('change', async e => {
   files.forEach(f => formData.append('files', f));
   try {
     const created = await api('/recipes/import', { method: 'POST', body: formData });
-    showToast(`Zaimportowano ${created.length} ${created.length === 1 ? 'przepis' : 'przepisów'}`);
+    const reviewCount = created.filter(recipe => !recipe.planning_ready).length;
+    showToast(`Zaimportowano ${created.length} ${created.length === 1 ? 'przepis' : 'przepisów'}${reviewCount ? `; ${reviewCount} wymaga uzupełnienia` : ''}`);
     await refreshTagColorMap();
     loadRecipes();
   } catch (err) {
